@@ -11,6 +11,7 @@ npm test                 # needs the API running + a seeded DB (see root README)
 
 | Method | Path | Notes |
 |---|---|---|
+| | | all paths are served under `/api` |
 | GET | `/health`, `/config` | liveness, pricing / promo / feature flags |
 | GET | `/movies`, `/movies/:id` | with rating, synopsis, upcoming show count |
 | GET | `/shows?movie_id=&date=`, `/shows/:id` | upcoming shows only, with seats left |

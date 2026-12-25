@@ -39,7 +39,7 @@ A full-stack movie booking platform: cinematic UI, live seat maps, time-boxed se
 ## 🏗️ Architecture
 
 ```
-React (Vercel)  ──HTTPS──►  Express API (Render/Railway)  ──►  MySQL
+React app  ──HTTPS──►  Express API (also serves the app)  ──►  MySQL / TiDB
    │                              │
    │  /chat                       ├──► Claude API (tool use: search_movies, get_showtimes)
    └─ Cinebot widget              └──► scheduler: seat-hold expiry · show generation
@@ -61,18 +61,13 @@ movie-booking-system/
 **Prerequisites:** Node 20+, MySQL 8 (or MariaDB 10.5+).
 
 ```bash
-# 1. database
-mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS movie_booking"
-mysql -u root -p movie_booking < schema.sql
-mysql -u root -p movie_booking < data.sql
-
-# 2. API
+# 1. API (on an empty database it creates the tables and demo data by itself)
 cd backend
 cp .env.example .env        # set DB_PASSWORD and JWT_SECRET; ANTHROPIC_API_KEY is optional
 npm install
 npm run dev                 # http://localhost:3000
 
-# 3. web app (new terminal)
+# 2. web app (new terminal)
 cd frontend
 cp .env.example .env.local
 npm install
@@ -98,7 +93,7 @@ Sample run on a local MySQL:
   409 Conflict: 19
 PASS: exactly one booking, no double-booking
 ```
-How it holds up: the seat rows are locked with `SELECT … FOR UPDATE` inside a transaction, a `BEFORE INSERT` trigger on `TICKET` rejects an already-taken seat as a second line of defence, and a deadlock between two buyers is retried once and then reported as `409 Conflict`.
+How it holds up: the seat rows are locked with `SELECT … FOR UPDATE` inside a transaction, the seats are marked as booked in that same transaction, a `BEFORE INSERT` trigger on `TICKET` is a second line of defence (where the database supports triggers), and a deadlock between two buyers is retried once and then reported as `409 Conflict`.
 
 ---
 
@@ -136,11 +131,16 @@ Posters load from TMDB URLs stored in `MOVIE.poster_url`. If an image can't load
 
 ---
 
-## ☁️ Deployment (summary)
+## ☁️ Deployment (free, one link)
 
-- **Database:** any managed MySQL (set `DB_SSL=true` if the provider requires TLS); load `schema.sql` then `data.sql`
-- **API:** `render.yaml` (Render) or `railway.json` (Railway). Set `DB_*`, `JWT_SECRET`, `FRONTEND_URL`, optionally `ANTHROPIC_API_KEY`
-- **Web:** Vercel (root `frontend`, build `npm run build`, env `REACT_APP_API_URL`); `vercel.json` already handles SPA routing
+The API also serves the built React app, so everything runs as a single web service.
+
+1. **Database:** create a free [TiDB Cloud Starter](https://tidbcloud.com) instance (MySQL-compatible) and copy its host, user and password.
+2. **App:** on [Render](https://render.com) choose **New → Blueprint**, pick this repo and enter `DB_HOST`, `DB_USER` and `DB_PASSWORD`. `render.yaml` sets the rest.
+
+The first start creates the tables and demo data. Optional: add `ANTHROPIC_API_KEY` in Render for the AI chat mode.
+
+To host the frontend separately (e.g. Vercel), set `REACT_APP_API_URL=https://<your-api>/api` there and `FRONTEND_URL` on the API.
 
 ---
 

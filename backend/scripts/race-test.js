@@ -10,7 +10,7 @@ import "dotenv/config";
 import { pool } from "../db.js";
 import { signToken } from "../lib/auth.js";
 
-const API = process.env.API_URL || `http://localhost:${process.env.PORT || 3000}`;
+const API = process.env.API_URL || `http://localhost:${process.env.PORT || 3000}/api`;
 const N = Number(process.argv[2]) || 20;
 
 async function makeUsers(n) {

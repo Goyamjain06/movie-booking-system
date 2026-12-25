@@ -1,9 +1,9 @@
 // End-to-end smoke tests. Run with the API + a seeded MySQL up:  npm test
-//   API_URL=http://localhost:3000 npm test
+//   API_URL=http://localhost:3000/api npm test
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const API = process.env.API_URL || "http://localhost:3000";
+const API = process.env.API_URL || "http://localhost:3000/api";
 const j = async (path, { token, method = "GET", body } = {}) => {
   const res = await fetch(API + path, {
     method,

@@ -49,16 +49,21 @@ export async function ensureSchedule({ simulateOccupancy = process.env.SIMULATE_
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const [res] = await conn.query("INSERT INTO SHOWS (movie_id, screen_id, show_date, start_time) VALUES ?", [toCreate]);
-    const firstId = res.insertId;
-    const lastId = firstId + toCreate.length - 1;
+    await conn.query("INSERT INTO SHOWS (movie_id, screen_id, show_date, start_time) VALUES ?", [toCreate]);
+    // Look the new ids up instead of assuming AUTO_INCREMENT is gap-free (it isn't on every database).
+    const [fresh] = await conn.query(
+      `SELECT sh.show_id FROM SHOWS sh
+       WHERE sh.show_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM SHOW_SEAT x WHERE x.show_id = sh.show_id)`,
+      [from, to]
+    );
+    const newIds = fresh.map((r) => r.show_id);
     // one SHOW_SEAT per physical seat of the screen
     await conn.query(
       `INSERT INTO SHOW_SEAT (show_id, seat_id, status)
        SELECT sh.show_id, st.seat_id, 'Available'
        FROM SHOWS sh JOIN SEAT st ON st.screen_id = sh.screen_id
-       WHERE sh.show_id BETWEEN ? AND ?`,
-      [firstId, lastId]
+       WHERE sh.show_id IN (?)`,
+      [newIds]
     );
     if (simulateOccupancy) {
       // Demo realism: mark a deterministic 8-70% of seats as already sold (no tickets are created for these).
@@ -66,9 +71,9 @@ export async function ensureSchedule({ simulateOccupancy = process.env.SIMULATE_
         `UPDATE SHOW_SEAT ss
          JOIN SHOWS sh ON sh.show_id = ss.show_id
          SET ss.status = 'Booked'
-         WHERE ss.show_id BETWEEN ? AND ?
+         WHERE ss.show_id IN (?)
            AND MOD(CRC32(CONCAT(ss.show_id, '-', ss.seat_id)), 100) < 8 + MOD(sh.show_id * 17, 63)`,
-        [firstId, lastId]
+        [newIds]
       );
     }
     await conn.commit();

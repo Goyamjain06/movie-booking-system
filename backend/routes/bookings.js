@@ -85,10 +85,12 @@ async function createHold(userId, showId, ids) {
     const bookingId = ins.insertId;
     await conn.query("UPDATE BOOKING SET booking_code = ? WHERE booking_id = ?", [`CV${String(bookingId).padStart(6, "0")}`, bookingId]);
 
-    // The TICKET triggers re-check availability and flip the seats to 'Booked' (= held).
+    // The seat rows are locked above, so nobody else can take them before we commit.
     for (const r of seatRows) {
       await conn.query("INSERT INTO TICKET (booking_id, show_seat_id, price) VALUES (?, ?, ?)", [bookingId, r.show_seat_id, priceFor(r.type)]);
     }
+    // Set explicitly (not only by trigger) so this also works on databases without triggers, e.g. TiDB.
+    await conn.query("UPDATE SHOW_SEAT SET status = 'Booked' WHERE show_seat_id IN (?)", [ids]);
     await conn.commit();
     return { bookingId, hold };
   } catch (err) {
@@ -167,16 +169,15 @@ bookings.post("/payment", requireAuth, async (req, res) => {
     const totals = computeTotals(tix.map((t) => t.type), req.body?.promo_code);
     if (totals.promoError) throw httpError(400, totals.promoError);
 
-
     const ok = outcome.ok;
     // Amount is always computed here from the tickets - the client's number is never trusted.
     await conn.query("INSERT INTO PAYMENT (booking_id, amount, method, status, reference) VALUES (?, ?, ?, ?, ?)", [bookingId, totals.total, method, ok ? "Successful" : "Failed", outcome.ref || null]);
     if (ok) {
-      await conn.query("UPDATE BOOKING SET promo_code = ?, discount = ?, convenience_fee = ?, hold_expires_at = NULL WHERE booking_id = ?", [totals.promo?.code || null, totals.discount, totals.fee, bookingId]);
+      await conn.query("UPDATE BOOKING SET status = 'Confirmed', promo_code = ?, discount = ?, convenience_fee = ?, hold_expires_at = NULL WHERE booking_id = ?", [totals.promo?.code || null, totals.discount, totals.fee, bookingId]);
     } else {
       await conn.query("UPDATE SHOW_SEAT ss JOIN TICKET t ON t.show_seat_id = ss.show_seat_id SET ss.status = 'Available' WHERE t.booking_id = ?", [bookingId]);
       await conn.query("DELETE FROM TICKET WHERE booking_id = ?", [bookingId]);
-      await conn.query("UPDATE BOOKING SET hold_expires_at = NULL WHERE booking_id = ?", [bookingId]);
+      await conn.query("UPDATE BOOKING SET status = 'Cancelled', hold_expires_at = NULL WHERE booking_id = ?", [bookingId]);
     }
     await conn.commit();
 
