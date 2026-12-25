@@ -4,6 +4,7 @@ services:
     name: cineverse
     runtime: node
     plan: free
+    region: singapore
     buildCommand: npm ci --prefix backend && npm ci --prefix frontend --include=dev && npm run build --prefix frontend
     startCommand: node backend/index.js
     healthCheckPath: /api/health
